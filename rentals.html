@@ -21,7 +21,12 @@ small{color:#526272}#result{margin-top:15px;overflow-wrap:anywhere}.error{color:
 <main>
 <h2>Request a Vehicle Rental</h2>
 <p>Choose your vehicle and dates to see the estimated rental cost.</p>
-<form id="booking">
+<div style="background:#fff3cd;color:#854d0e;padding:15px;
+    border-radius:8px;margin-bottom:15px;text-align:center;">
+    <strong>ONLINE RESERVATIONS - WEBSITE PREVIEW</strong><br>
+    Online reservations and card payments are not yet active.
+    </div>
+    <form id="booking" onsubmit="return false;">
 <label for="vehicle">Vehicle</label>
 <select id="vehicle" required disabled>
 <option value="">Loading available vehicles...</option>
@@ -35,114 +40,14 @@ small{color:#526272}#result{margin-top:15px;overflow-wrap:anywhere}.error{color:
 <label for="payment">Payment preference</label>
 <select id="payment"><option value="25">25% deposit</option><option value="100">Full payment</option></select>
 <div class="summary" id="summary">Choose a vehicle and rental dates to see your total.</div>
-<button type="submit" id="submitBtn">Submit Booking Request</button>
+<button type="button" id="submitBtn" disabled>
+Online Booking Coming Soon
+</button>
 <p id="result" role="status" aria-live="polite"></p>
 </form>
 <p><small>Booking request only. Availability and payment must be confirmed by Access Rides. No payment is collected on this page. Your contact details are submitted to Access Rides to process your request.</small></p>
 </main>
-<script>
-const firebaseConfig={
-apiKey:'AIzaSyD5eLq0stOSjkB5ho75dkaD5F-eman6r6Q',
-authDomain:'access-rides.firebaseapp.com',
-databaseURL:'https://access-rides-default-rtdb.firebaseio.com',
-projectId:'access-rides',
-storageBucket:'access-rides.firebasestorage.app',
-messagingSenderId:'791788610379',
-appId:'1:791788610379:web:bcd5e91d770a886fe4bece',
-measurementId:'G-SJ510R4Z77'
-};
-const $=id=>document.getElementById(id);
-let auth,db,ready=false;
-function showResult(message,isError=false){$('result').textContent=message;$('result').className=isError?'error':'success';}
-function calculate(){
-const rate=Number($('vehicle').value),start=$('start').value,end=$('end').value;
-if(!rate||!start||!end){$('summary').textContent='Choose a vehicle and rental dates to see your total.';return null;}
-const days=Math.round((Date.parse(end)-Date.parse(start))/86400000);
-if(!Number.isFinite(days)||days<1){$('summary').textContent='Return date must be after pickup date.';return null;}
-const total=rate*days,percent=Number($('payment').value),due=total*percent/100;
-$('summary').innerHTML='<strong>'+days+' day(s) × EC$'+rate+'</strong><p>Rental total: EC$'+total.toFixed(2)+'</p><p>'+percent+'% payment: EC$'+due.toFixed(2)+'</p><p>Balance: EC$'+(total-due).toFixed(2)+'</p>';
-return {days,rate,total,due,percent};
-}
-['vehicle','start','end','payment'].forEach(id=>$(id).addEventListener('change',calculate));
-const today=new Date();const localToday=[today.getFullYear(),String(today.getMonth()+1).padStart(2,'0'),String(today.getDate()).padStart(2,'0')].join('-');
-$('start').min=localToday;$('end').min=localToday;
-$('start').addEventListener('change',()=>{$('end').min=$('start').value||localToday;});
-function loadScript(url){return new Promise((resolve,reject)=>{const s=document.createElement('script');s.src=url;s.onload=resolve;s.onerror=()=>reject(new Error('Could not load Firebase'));document.head.appendChild(s);});}
-async function initialize(){
-try{
-const base='https://www.gstatic.com/firebasejs/10.14.1/';
-await loadScript(base+'firebase-app-compat.js');
-await loadScript(base+'firebase-auth-compat.js');
-await loadScript(base+'firebase-database-compat.js');
-if(!firebase.apps.length)firebase.initializeApp(firebaseConfig);
-auth=firebase.auth();db=firebase.database();ready=true;
-db.ref('publicRentalFleet').on('value',snapshot=>{
- const select=$('vehicle');
- const previous=select.options[select.selectedIndex]?.dataset.vehicleId||'';
- select.innerHTML='<option value="">Choose a vehicle</option>';
- let count=0;
- snapshot.forEach(child=>{
-  const v=child.val();
-  if(!v||v.status!=='Available'||!Number.isFinite(Number(v.dailyRate))||Number(v.dailyRate)<=0)return;
-  const option=document.createElement('option');
-  option.value=String(v.dailyRate);
-  option.textContent=v.name+' — EC$'+v.dailyRate+'/day';
-  option.dataset.vehicleId=child.key;
-  select.appendChild(option);
-  if(child.key===previous)option.selected=true;
-  count++;
- });
- select.disabled=count===0;
- if(!count)select.options[0].textContent='No rental vehicles currently available';
- calculate();
-},error=>{
- $('vehicle').disabled=true;
- showResult('Unable to load available vehicles: '+error.message,true);
-});
-}catch(error){showResult('Booking connection unavailable. Please try again later. '+error.message,true);}
-}
-$('booking').addEventListener('submit',async e=>{
-e.preventDefault();const calc=calculate();if(!calc){showResult('Please choose valid rental dates.',true);return;}
-if($('start').value<localToday){showResult('Pickup date cannot be in the past.',true);return;}
-if(!ready){showResult('Booking service is still loading. Please try again shortly.',true);return;}
-const btn=$('submitBtn');btn.disabled=true;showResult('Submitting your request...');
-try{
-let user=auth.currentUser;
-// The customer page must not sign an already signed-in owner out.
-if(!user)user=(await auth.signInAnonymously()).user;
-if(user.isAnonymous!==true){throw new Error('This browser is signed in to a staff account. Please use a private/incognito tab to submit a customer request.');}
-const vehicle=$('vehicle');
-const selectedVehicle=vehicle.options[vehicle.selectedIndex];
-const vehicleId=selectedVehicle?.dataset.vehicleId;
-if(!vehicleId)throw new Error('Please select an available vehicle.');
-const booking={
-vehicleId:vehicleId,
-vehicle:selectedVehicle.text,
-pickupDate:$('start').value,
-returnDate:$('end').value,
-pickupLocation:$('location').value.trim(),
-fullName:$('name').value.trim(),
-phone:$('phone').value.trim(),
-email:$('email').value.trim(),
-total:calc.total,
-status:'Pending',
-amountPaid:0,
-createdAt:firebase.database.ServerValue.TIMESTAMP,
-customerUid:user.uid,
-rentalDays:calc.days,
-dailyRate:calc.rate,
-paymentPreference:calc.percent+'%'
-};
-if(!booking.pickupLocation||!booking.fullName||!booking.phone||!booking.email){throw new Error('Please complete all contact details.');}
-const newBooking=db.ref('bookings').push();
-await newBooking.set(booking);
-showResult('Booking request submitted successfully! Reference: '+newBooking.key+'. Access Rides will contact you to confirm availability and payment.');
-$('booking').reset();$('summary').textContent='Choose a vehicle and rental dates to see your total.';
-}catch(error){showResult('Booking was not submitted: '+error.message,true);}
-finally{btn.disabled=false;}
-});
-initialize();
-</script>
+
 
 
 <section id="rental-policies" style="max-width:900px;margin:25px auto;padding:20px;">
@@ -251,5 +156,104 @@ initialize();
   <p><em>More than a ride...</em></p>
 </footer>
 
+
+<script>
+"use strict";
+
+const $ = id => document.getElementById(id);
+const money = n => "EC$" + n.toFixed(2);
+
+const vehicle = $("vehicle");
+
+
+vehicle.innerHTML = "";
+vehicle.add(new Option("Loading available vehicles...", ""));
+vehicle.disabled = true;
+
+function loadFleet() {
+  vehicle.innerHTML = "";
+  vehicle.add(new Option("Choose a vehicle", ""));
+
+  const fleet = [
+    ["Small Car", 150],
+    ["Sedan", 175],
+    ["SUV", 200],
+    ["Premium SUV / 4x4", 250]
+  ];
+
+  for (const [name, rate] of fleet) {
+    vehicle.add(new Option(
+      name + " - EC$" + rate.toFixed(2) + "/day",
+      String(rate)
+    ));
+  }
+
+  vehicle.disabled = false;
+  calculate();
+}
+
+const now = new Date();
+const today = [
+  now.getFullYear(),
+  String(now.getMonth()+1).padStart(2,"0"),
+  String(now.getDate()).padStart(2,"0")
+].join("-");
+
+$("start").min = today;
+$("end").min = today;
+
+function calculate() {
+  const rate = Number(vehicle.value);
+  const start = $("start").value;
+  const end = $("end").value;
+  const percent = Number($("payment").value);
+
+  if (!rate || !start || !end ||
+      start < today || end <= start ||
+      ![25,100].includes(percent)) {
+    $("summary").textContent =
+      "Choose a vehicle and valid rental dates.";
+    return;
+  }
+
+  const days = Math.round(
+    (Date.parse(end)-Date.parse(start))/86400000
+  );
+
+  const total = rate * days;
+  const due = total * percent / 100;
+  const balance = total - due;
+
+  $("summary").style.whiteSpace = "pre-line";
+  $("summary").textContent = [
+    "Rental duration: " + days + " day(s)",
+    "Daily rate: " + money(rate),
+    "Rental total: " + money(total),
+    "Initial payment: " + money(due),
+    "Remaining balance: " + money(balance),
+    "Estimated payment only - No payment collected"
+  ].join("\n");
+}
+
+["vehicle","start","end","payment"].forEach(id => {
+  $(id).addEventListener("change", calculate);
+});
+
+$("start").addEventListener("change", () => {
+  $("end").min = $("start").value || today;
+});
+
+"use strict";
+
+$("booking").addEventListener("submit", event => {
+  event.preventDefault();
+});
+
+$("submitBtn").disabled = true;
+$("submitBtn").textContent = "Online Booking Coming Soon";
+
+calculate();
+loadFleet();
+</script>
 </body>
 </html>
