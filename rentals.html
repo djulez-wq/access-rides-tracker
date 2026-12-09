@@ -20,6 +20,49 @@ small{color:#526272}#result{margin-top:15px;overflow-wrap:anywhere}.error{color:
 footer a {color:#ffdb35;}
 footer p {line-height:1.7;}
 </style>
+<script src="fleet.js"></script>
+
+<style id="folderStyles">
+.category-folder small {color:#ffffff;font-weight:600;}
+.category-folder {
+  background:#07345b;
+  color:white;
+  border:2px solid #eac44d;
+  border-radius:14px;
+  padding:10px;
+  text-align:center;
+  cursor:pointer;
+  width:100%;
+}
+.category-folder img {
+  width:100%;
+  height:120px;
+  object-fit:contain;
+  background:white;
+  border-radius:8px;
+}
+.category-folder strong {
+  display:block;
+  margin:8px 0;
+}
+.folder-price {
+  color:#ffdb35;
+  font-weight:bold;
+}
+.folder-back {
+  grid-column:1/-1;
+  background:#07345b;
+  color:white;
+  border-radius:8px;
+  padding:10px;
+}
+.category-folder svg {
+  width:100%;
+  height:120px;
+  background:#edf2f6;
+  border-radius:8px;
+}
+</style>
 </head>
 <body>
 <header style="padding:0;background:#07345b;">
@@ -54,6 +97,54 @@ More than a ride...
 <select id="vehicle" required disabled>
 <option value="">Loading available vehicles...</option>
 </select>
+<style>
+#vehicleCards {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  margin:15px 0;
+}
+.vehicle-card {
+  background:white;
+  color:#07345b;
+  border:2px solid #d5dfe8;
+  border-radius:12px;
+  padding:8px;
+  cursor:pointer;
+  text-align:center;
+  width:100%;
+}
+.vehicle-card img,.vehicle-placeholder {
+  width:100%;
+  height:120px;
+  object-fit:contain;
+  border-radius:8px;
+  background:#edf2f6;
+}
+.vehicle-placeholder {
+  display:grid;
+  place-items:center;
+  color:#64748b;
+}
+.vehicle-card.selected {
+  border-color:#16803c;
+  background:#edf9ef;
+}
+.vehicle-card strong {
+  display:block;
+  margin:6px 0;
+}
+.vehicle-card small {
+  display:block;
+  font-size:13px;
+}
+</style>
+
+<div id="vehicleCards"></div>
+<p style="font-size:12px;color:#64748b;">
+Vehicle images are AI-generated illustrations and may differ from actual rental vehicles. Specific vehicle availability is subject to confirmation.
+</p>
+
 <label for="start">Pickup date</label><input id="start" type="date" required>
 <label for="end">Return date</label><input id="end" type="date" required>
 <label for="location">Pickup location</label><input id="location" required maxlength="250" placeholder="e.g. Douglas-Charles Airport">
@@ -200,22 +291,43 @@ vehicle.innerHTML = "";
 vehicle.add(new Option("Loading available vehicles...", ""));
 vehicle.disabled = true;
 
+
 function loadFleet() {
   vehicle.innerHTML = "";
   vehicle.add(new Option("Choose a vehicle", ""));
 
-  const fleet = [
+  const categories = [
     ["Small Car", 150],
     ["Sedan", 175],
     ["SUV", 200],
     ["Premium SUV / 4x4", 250]
   ];
 
-  for (const [name, rate] of fleet) {
-    vehicle.add(new Option(
-      name + " - EC$" + rate.toFixed(2) + "/day",
+  for (const [category, rate] of categories) {
+    const group = document.createElement("optgroup");
+    group.label = category;
+
+    const option = new Option(
+      category + " - EC$" + rate + "/day",
       String(rate)
-    ));
+    );
+    option.dataset.rate = rate;
+    group.appendChild(option);
+
+    rentalFleet.filter(v => v.category === category)
+      .forEach(v => {
+        const item = new Option(
+          v.model + " - EC$" + v.rate + "/day" +
+          (v.availability === "unavailable" ?
+          " (Display only)" : ""),
+          v.id
+        );
+        item.dataset.rate = v.rate;
+        item.disabled = v.availability === "unavailable";
+        group.appendChild(item);
+      });
+
+    vehicle.appendChild(group);
   }
 
   vehicle.disabled = false;
@@ -233,7 +345,8 @@ $("start").min = today;
 $("end").min = today;
 
 function calculate() {
-  const rate = Number(vehicle.value);
+  const selected = vehicle.selectedOptions[0];
+  const rate = Number(selected?.dataset.rate || vehicle.value);
   const start = $("start").value;
   const end = $("end").value;
   const percent = Number($("payment").value);
@@ -285,5 +398,101 @@ $("submitBtn").textContent = "Online Booking Coming Soon";
 calculate();
 loadFleet();
 </script>
+
+
+
+
+<script id="vehicleCardControls">
+(() => {
+  const v = document.getElementById("vehicle");
+  const grid = document.getElementById("vehicleCards");
+
+  const categories = [
+    ["Small Car",150,"images/categories/small-car.jpg"],
+    ["Sedan",175,"images/categories/sedan.jpg"],
+    ["SUV",200,"images/categories/suv.jpg"],
+    ["Premium SUV / 4x4",250,"images/categories/premium-4x4.jpg"]
+  ];
+
+  function illustration(category){
+    const roof = category === "SUV"
+      ? "M35 65 L50 30 H125 L155 65"
+      : "M35 65 L65 40 H115 L145 65";
+    return `<svg viewBox="0 0 200 120">
+      <path d="${roof}" fill="#9db9d2"/>
+      <rect x="15" y="60" width="170" height="35" rx="12" fill="#37678d"/>
+      <circle cx="50" cy="95" r="14" fill="#263238"/>
+      <circle cx="150" cy="95" r="14" fill="#263238"/>
+    </svg>`;
+  }
+
+  function showFolders(){
+    grid.innerHTML = "";
+    for(const [category,rate,image] of categories){
+      const folder = document.createElement("button");
+      folder.type = "button";
+      folder.className = "category-folder";
+      folder.innerHTML = `
+        ${image ? `<img src="${image}" alt="${category}">` : illustration(category)}
+        <strong>${category}</strong>
+        <div class="folder-price">From EC$${rate}/day</div>
+        <small>View Vehicles &#8594;</small>
+      `;
+      folder.onclick = () => openFolder(category,rate);
+      grid.appendChild(folder);
+    }
+  }
+
+  function openFolder(category,rate){
+    grid.innerHTML = "";
+
+    const back = document.createElement("button");
+    back.type = "button";
+    back.className = "folder-back";
+    back.textContent = "← All Vehicle Categories";
+    back.onclick = showFolders;
+    grid.appendChild(back);
+
+    const vehicles = rentalFleet.filter(x => x.category === category);
+
+    for(const item of vehicles.some(x => x.availability !== "unavailable") ? vehicles : [...vehicles,
+      {id:String(rate),model:"Category estimate",rate:rate}
+    ]){
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "vehicle-card";
+      card.dataset.id = item.id;
+      card.innerHTML = `
+        ${item.image ? `<img src="${item.image}" alt="${item.model}">` : `<div class="vehicle-placeholder">Photo coming soon</div>`}
+        <strong>${item.model}</strong>
+        <small>${category}</small>
+        <strong>EC$${item.rate}/day</strong>
+        <small>${item.availability === "unavailable" ? "Display only" : "Subject to confirmation"}</small>
+      `;
+      card.disabled = item.availability === "unavailable";
+      card.onclick = () => {
+        v.value = item.id;
+        v.dispatchEvent(new Event("change"));
+      };
+      grid.appendChild(card);
+    }
+    highlight();
+  }
+
+  function highlight(){
+    grid.querySelectorAll(".vehicle-card").forEach(c => {
+      const active = c.dataset.id === v.value;
+      c.classList.toggle("selected",active);
+      c.setAttribute("aria-pressed",String(active));
+    });
+  }
+
+  v.addEventListener("change",highlight);
+  showFolders();
+})();
+</script>
+
+
+
 </body>
 </html>
