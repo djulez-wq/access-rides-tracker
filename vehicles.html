@@ -44,8 +44,21 @@ a{color:#1456a0}
 <label for="fleetRegistration">Registration Number</label>
 <input id="fleetRegistration" placeholder="Example: TL813" maxlength="30" required>
 
+<label for="fleetCategory">Vehicle Category</label>
+<select id="fleetCategory" required>
+<option value="">Select category</option>
+<option value="Small Car">Small Car</option>
+<option value="Sedan">Sedan</option>
+<option value="SUV">SUV</option>
+<option value="Premium SUV / 4x4">Premium SUV / 4x4</option>
+</select>
+
 <label for="fleetRate">Daily Rental Price (EC$)</label>
 <input id="fleetRate" type="number" min="0" step="0.01" placeholder="225" required>
+
+<label for="fleetImage">Vehicle Image URL</label>
+<input id="fleetImage" type="url" placeholder="https://..." maxlength="500">
+<p>Use an authorized vehicle image or an AI-generated illustration.</p>
 
 <label for="fleetStatus">Vehicle Status</label>
 <select id="fleetStatus">
@@ -188,6 +201,16 @@ const name=$("fleetName").value.trim();
 const registration=$("fleetRegistration").value.trim();
 const dailyRate=Number($("fleetRate").value);
 const status=$("fleetStatus").value;
+const category=$("fleetCategory").value;
+const image=$("fleetImage").value.trim();
+if(!["Small Car","Sedan","SUV","Premium SUV / 4x4"].includes(category)){
+fleetMessage("Select a valid category.");
+return;
+}
+if(image && !image.startsWith("https://")){
+fleetMessage("Image URL must use HTTPS.");
+return;
+}
 const id=$("fleetId").value;
 
 if(!name || !registration || !Number.isFinite(dailyRate) ||
@@ -216,14 +239,16 @@ if(duplicate){
   return;
 }
 
-const record={name,registration,dailyRate,status};
+const record={name,registration,dailyRate,status,category,image};
 const target=id?fleetRef().child(id):fleetRef().push();
 const vehicleId=target.key;
 
 const publicRecord={
-  name:(name+" "+registration).trim(),
+  name,
   dailyRate,
-  status
+  status,
+  category,
+  image
 };
 
 const updates={};
@@ -271,6 +296,8 @@ $("fleetName").value=v.name;
 $("fleetRegistration").value=v.registration;
 $("fleetRate").value=v.dailyRate;
 $("fleetStatus").value=v.status;
+$("fleetCategory").value=v.category || "";
+$("fleetImage").value=v.image || "";
 $("fleetSaveBtn").textContent="Update Vehicle";
 window.scrollTo(0,0);
 });
