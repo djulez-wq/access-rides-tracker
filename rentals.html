@@ -293,6 +293,7 @@ vehicle.disabled = true;
 
 
 function loadFleet() {
+  const previousSelection = vehicle.value;
   vehicle.innerHTML = "";
   vehicle.add(new Option("Choose a vehicle", ""));
 
@@ -307,12 +308,7 @@ function loadFleet() {
     const group = document.createElement("optgroup");
     group.label = category;
 
-    const option = new Option(
-      category + " - EC$" + rate + "/day",
-      String(rate)
-    );
-    option.dataset.rate = rate;
-    group.appendChild(option);
+
 
     rentalFleet.filter(v => v.category === category)
       .forEach(v => {
@@ -330,7 +326,15 @@ function loadFleet() {
     vehicle.appendChild(group);
   }
 
-  vehicle.disabled = false;
+  const validSelection = rentalFleet.some(v =>
+    v.id === previousSelection &&
+    v.availability === "available"
+  );
+
+  vehicle.value = validSelection ? previousSelection : "";
+  vehicle.disabled = !rentalFleet.some(v =>
+    v.availability === "available"
+  );
   calculate();
 }
 
@@ -426,7 +430,11 @@ loadFleet();
     </svg>`;
   }
 
+  let activeCategory = null;
+  let activeRate = null;
+
   function showFolders(){
+    activeCategory = null;
     grid.innerHTML = "";
     for(const [category,rate,image] of categories){
       const folder = document.createElement("button");
@@ -435,7 +443,15 @@ loadFleet();
       folder.innerHTML = `
         ${image ? `<img src="${image}" alt="${category}">` : illustration(category)}
         <strong>${category}</strong>
-        <div class="folder-price">From EC$${rate}/day</div>
+        <div class="folder-price">${
+  rentalFleet.some(x => x.category === category &&
+    x.availability === "available")
+  ? "From EC$" + Math.min(...rentalFleet.filter(x =>
+      x.category === category &&
+      x.availability === "available"
+    ).map(x => x.rate)) + "/day"
+  : "Currently unavailable"
+}</div>
         <small>View Vehicles &#8594;</small>
       `;
       folder.onclick = () => openFolder(category,rate);
@@ -444,6 +460,8 @@ loadFleet();
   }
 
   function openFolder(category,rate){
+    activeCategory = category;
+    activeRate = rate;
     grid.innerHTML = "";
 
     const back = document.createElement("button");
@@ -455,20 +473,37 @@ loadFleet();
 
     const vehicles = rentalFleet.filter(x => x.category === category);
 
-    for(const item of vehicles.some(x => x.availability !== "unavailable") ? vehicles : [...vehicles,
-      {id:String(rate),model:"Category estimate",rate:rate}
-    ]){
+    for(const item of vehicles){
       const card = document.createElement("button");
       card.type = "button";
       card.className = "vehicle-card";
       card.dataset.id = item.id;
-      card.innerHTML = `
-        ${item.image ? `<img src="${item.image}" alt="${item.model}">` : `<div class="vehicle-placeholder">Photo coming soon</div>`}
-        <strong>${item.model}</strong>
-        <small>${category}</small>
-        <strong>EC$${item.rate}/day</strong>
-        <small>${item.availability === "unavailable" ? "Display only" : "Subject to confirmation"}</small>
-      `;
+      if(item.image){
+        const img = document.createElement("img");
+        img.src = item.image;
+        img.alt = item.model;
+        img.referrerPolicy = "no-referrer";
+        card.appendChild(img);
+      }else{
+        const placeholder = document.createElement("div");
+        placeholder.className = "vehicle-placeholder";
+        placeholder.textContent = "Photo coming soon";
+        card.appendChild(placeholder);
+      }
+
+      function addText(tag, value){
+        const element = document.createElement(tag);
+        element.textContent = value;
+        card.appendChild(element);
+      }
+
+      addText("strong", item.model);
+      addText("small", category);
+      addText("strong", "EC$" + item.rate + "/day");
+      addText("small", item.availability === "unavailable"
+        ? "Not available for rental"
+        : "Subject to confirmation");
+
       card.disabled = item.availability === "unavailable";
       card.onclick = () => {
         v.value = item.id;
@@ -487,6 +522,13 @@ loadFleet();
     });
   }
 
+  window.addEventListener("fleetUpdated", () => {
+    if(activeCategory){
+      openFolder(activeCategory, activeRate);
+    }else{
+      showFolders();
+    }
+  });
   v.addEventListener("change",highlight);
   showFolders();
 })();
@@ -494,5 +536,38 @@ loadFleet();
 
 
 
+
+<script>
+const fleetStatus = document.createElement("p");
+fleetStatus.setAttribute("role", "status");
+fleetStatus.textContent = "Loading vehicle inventory...";
+document.getElementById("vehicleCards").before(fleetStatus);
+
+async function syncLiveFleet(){
+  try {
+    await refreshRentalFleet();
+    fleetStatus.textContent = rentalFleet.some(v =>
+      v.availability === "available")
+      ? "Vehicle inventory is up to date."
+      : "No rental vehicles currently available.";
+    loadFleet();
+    window.dispatchEvent(new Event("fleetUpdated"));
+  } catch(error){
+    fleetStatus.textContent = "Unable to load inventory. Retrying shortly...";
+    rentalFleet.length = 0;
+    loadFleet();
+    document.getElementById("vehicle").disabled = true;
+    window.dispatchEvent(new Event("fleetUpdated"));
+    console.error("Inventory unavailable:", error);
+  }
+}
+
+async function autoRefreshFleet(){
+  await syncLiveFleet();
+  setTimeout(autoRefreshFleet, 30000);
+}
+
+autoRefreshFleet();
+</script>
 </body>
 </html>
