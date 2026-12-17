@@ -89,10 +89,10 @@ More than a ride...
 <p>Choose your vehicle and dates to see the estimated rental cost.</p>
 <div style="background:#fff3cd;color:#854d0e;padding:15px;
     border-radius:8px;margin-bottom:15px;text-align:center;">
-    <strong>ONLINE RESERVATIONS - WEBSITE PREVIEW</strong><br>
-    Online reservations and card payments are not yet active.
+    <strong>RENTAL INQUIRIES VIA WHATSAPP</strong><br>
+    Choose your vehicle and rental dates, then send your inquiry via WhatsApp. All reservations are subject to confirmation. No online payment is required.
     </div>
-    <form id="booking" onsubmit="return false;">
+    <form id="booking">
 <label for="vehicle">Vehicle</label>
 <select id="vehicle" required disabled>
 <option value="">Loading available vehicles...</option>
@@ -154,12 +154,12 @@ Vehicle images are AI-generated illustrations and may differ from actual rental 
 <label for="payment">Payment preference</label>
 <select id="payment"><option value="25">25% deposit</option><option value="100">Full payment</option></select>
 <div class="summary" id="summary">Choose a vehicle and rental dates to see your total.</div>
-<button type="button" id="submitBtn" disabled>
-Online Booking Coming Soon
+<button type="submit" id="submitBtn">
+Send Rental Inquiry via WhatsApp
 </button>
 <p id="result" role="status" aria-live="polite"></p>
 </form>
-<p><small>Booking request only. Availability and payment must be confirmed by Access Rides. No payment is collected on this page. This is a website preview. Customer details are not submitted or stored.</small></p>
+<p><small>Booking request only. Availability and payment must be confirmed by Access Rides. No payment is collected on this page. Your inquiry details will be shared with Access Rides through WhatsApp when you send the message.</small></p>
 </main>
 
 
@@ -394,10 +394,54 @@ $("start").addEventListener("change", () => {
 
 $("booking").addEventListener("submit", event => {
   event.preventDefault();
+
+  if (!$("booking").reportValidity()) return;
+
+  const vehicle = $("vehicle");
+  const option = vehicle.options[vehicle.selectedIndex];
+  const rate = Number(option?.dataset.rate);
+  const start = $("start").value;
+  const end = $("end").value;
+  const days = (Date.parse(end) - Date.parse(start)) / 86400000;
+
+  if (vehicle.disabled || !vehicle.value || !option || option.disabled ||
+      !Number.isFinite(rate) || rate <= 0 ||
+      start < today || !Number.isInteger(days) || days < 1 || days > 90) {
+    $("result").textContent = "Please select an available vehicle and valid rental dates (1-90 days).";
+    return;
+  }
+
+  const total = rate * days;
+  const percent = Number($("payment").value);
+  const due = total * percent / 100;
+
+  const message = [
+    "ACCESS RIDES - RENTAL INQUIRY",
+    "",
+    "Name: " + $("name").value.trim(),
+    "Phone: " + $("phone").value.trim(),
+    "Email: " + $("email").value.trim(),
+    "Vehicle: " + option.textContent.trim(),
+    "Pickup date: " + start,
+    "Return date: " + end,
+    "Pickup location: " + $("location").value.trim(),
+    "Rental duration: " + days + " day(s)",
+    "Daily rate: " + money(rate),
+    "Estimated total: " + money(total),
+    "Payment preference: " + percent + "%",
+    "Estimated initial payment: " + money(due),
+    "Estimated balance: " + money(total - due),
+    "",
+    "Please confirm availability and payment arrangements."
+  ].join("\\n");
+
+  $("result").textContent = "Review your inquiry in WhatsApp and press Send. Your reservation is not yet confirmed.";
+
+  window.location.href = "https://wa.me/17673155911?text=" + encodeURIComponent(message);
 });
 
-$("submitBtn").disabled = true;
-$("submitBtn").textContent = "Online Booking Coming Soon";
+$("submitBtn").disabled = false;
+$("submitBtn").textContent = "Send Rental Inquiry via WhatsApp";
 
 calculate();
 loadFleet();
