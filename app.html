@@ -152,10 +152,15 @@ footer{
 Dominica, West Indies
 </div>
 
-<div class="staff">
-<strong>🔒 Staff Access</strong><br><br>
-<a href="index.html">Owner & Driver GPS Login</a><br><br>
-<a href="bookings.html">Owner Booking Dashboard</a>
+
+
+<div style="text-align:center;padding:18px;">
+<button id="installApp" style="background:#07539b;color:white;border:0;border-radius:12px;padding:16px;width:100%;font-size:18px;font-weight:bold;cursor:pointer;">
+📲 Install Access Rides App
+</button>
+<p id="installHelp" style="font-size:14px;">
+Install our free app on your phone.
+</p>
 </div>
 </main>
 
@@ -175,5 +180,35 @@ if ('serviceWorker' in navigator) {
 }
 </script>
 
+
+<script>
+let installPrompt = null;
+
+window.addEventListener('beforeinstallprompt', event => {
+  event.preventDefault();
+  installPrompt = event;
+});
+
+document.getElementById('installApp').addEventListener('click', async () => {
+  if (installPrompt) {
+    await installPrompt.prompt();
+    installPrompt = null;
+  } else {
+    document.getElementById('installHelp').textContent =
+      'iPhone: Open in Safari, tap Share, then Add to Home Screen. Android: Open in Chrome, tap the menu, then Install app or Add to Home screen.';
+  }
+});
+
+window.addEventListener('appinstalled', () => {
+  document.getElementById('installApp').hidden = true;
+  document.getElementById('installHelp').textContent =
+    'Access Rides App installed!';
+});
+
+if (window.matchMedia('(display-mode: standalone)').matches || navigator.standalone) {
+  document.getElementById('installApp').hidden = true;
+  document.getElementById('installHelp').hidden = true;
+}
+</script>
 </body>
 </html>
